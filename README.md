@@ -1,81 +1,81 @@
----
-license: cc0-1.0
-language:
-  - en
-pretty_name: India 3,678 Cities Weather & CPCB AQI Dataset
-task_categories:
-  - tabular-regression
-  - tabular-classification
-  - time-series-forecasting
-tags:
-  - weather
-  - air-quality
-  - aqi
-  - cpcb
-  - india
-  - climate
-  - environmental
-  - time-series
-size_categories:
-  - 10M<n<100M
-configs:
-  - config_name: hourly
-    default: true
-    data_files:
-      - split: train
-        path: hourly/year=*/month=*/data.parquet
-  - config_name: daily
-    data_files:
-      - split: train
-        path: daily/year=*/month=*/data.parquet
----
-
 # India 3,678 Cities Weather & CPCB AQI Dataset
 
-An automated, cloud-hosted, **2-hourly updating** dataset covering **3,678 Indian cities** with **1 year of rolling hourly & daily weather and air quality data**, engineered features, and official **Indian CPCB National Air Quality Index (NAQI)** categories.
+[![Schedule](https://img.shields.io/badge/Updates-Every%202%20Hours-0ea5e9?style=for-the-badge)](https://github.com/trowa-lab/india-weather-aqi-dataset/actions)
+[![Coverage](https://img.shields.io/badge/Cities-3%2C678%20Indian%20Cities-10b981?style=for-the-badge)](#coverage--scale)
+[![History](https://img.shields.io/badge/Window-365%20Days%20Rolling-f59e0b?style=for-the-badge)](#coverage--scale)
+[![Format](https://img.shields.io/badge/Format-Hive%20Parquet%20%26%20CSV-6366f1?style=for-the-badge)](#storage-layout)
+[![License](https://img.shields.io/badge/License-CC0%201.0-lightgrey?style=for-the-badge)](https://creativecommons.org/publicdomain/zero/1.0/)
+
+> A continuously updated, ready-to-model environmental dataset covering **3,678 Indian cities** with **1 year of rolling hourly & daily weather and air quality observations**, engineered ML features, and official **Indian CPCB National Air Quality Index (NAQI)** categories.
 
 ---
 
-## Highlights
-- **3,678 Indian Cities**: All Indian cities/towns with population ≥ 15,000 from GeoNames (`cities15000`).
-- **1-Year Rolling History + 2-Hourly Updates**: Automated via GitHub Actions (`cron: "0 */2 * * *"`), publishing to **Hugging Face Datasets** and **Kaggle Datasets**.
-- **Zero-Touch Auto-Resume**: Automatically runs a 365-day backfill with checkpointing, then transitions seamlessly to 2-hourly incremental updates.
-- **Ready-to-Model**: Hive-partitioned Parquet & CSV tables with engineered temporal, cyclical, rolling, and CPCB AQI features.
+## Coverage & Scale
+
+| Metric | Value |
+| :--- | :--- |
+| **Cities Covered** | **3,678** Indian cities & towns (population ≥ 15,000, GeoNames `cities15000`) |
+| **Temporal Resolution** | **Hourly** (`data.parquet`) and **Daily** (`data.parquet` & `data.csv`) |
+| **Historical Window** | **365 days rolling** (automatically pruned & refreshed) |
+| **Update Cadence** | Every **2 hours** (automated via GitHub Actions) |
+| **Total Features** | **39 engineered columns** (location, pollutants, weather, CPCB AQI, temporal, cyclical, rolling) |
+| **Data Sources** | Open-Meteo Archive, Forecast & Air Quality APIs (with `api.met.no` & OpenAQ v3 fallbacks) |
+| **Timezone** | `Asia/Kolkata` (IST) |
 
 ---
 
-## Quickstart (Python)
+## Quick Usage
 
-### Load with Hugging Face `datasets`
+### Hugging Face `datasets`
 ```python
 from datasets import load_dataset
 
-# Load hourly data (default)
-ds_hourly = load_dataset("trowa-lab/india-weather-aqi-dataset", name="hourly", split="train")
+# Load hourly observations (default config)
+hourly = load_dataset("trowa-lab/india-weather-aqi-dataset", name="hourly", split="train")
 
-# Load daily aggregated data
-ds_daily = load_dataset("trowa-lab/india-weather-aqi-dataset", name="daily", split="train")
+# Load daily aggregated summaries
+daily = load_dataset("trowa-lab/india-weather-aqi-dataset", name="daily", split="train")
 ```
 
-### Load with `pandas`
+### `pandas`
 ```python
 import pandas as pd
 
-df = pd.read_parquet("hf://datasets/trowa-lab/india-weather-aqi-dataset/hourly/year=2026/month=12/data.parquet")
-print(df.head())
+df = pd.read_parquet(
+    "hf://datasets/trowa-lab/india-weather-aqi-dataset/hourly/year=2026/month=12/data.parquet"
+)
+print(df[["city", "timestamp", "temperature_2m", "pm2_5", "cpcb_aqi", "aqi_category"]].head())
+```
+
+### `duckdb`
+```sql
+SELECT
+    city,
+    ROUND(AVG(cpcb_aqi), 1) AS avg_aqi,
+    ROUND(AVG(temperature_2m), 1) AS avg_temp_c
+FROM read_parquet('hf://datasets/trowa-lab/india-weather-aqi-dataset/hourly/year=2026/month=12/data.parquet')
+GROUP BY city
+ORDER BY avg_aqi DESC
+LIMIT 10;
 ```
 
 ---
 
-## Dataset Storage Layout (Hive-Partitioned)
+## Storage Layout
+
+Data is organized in clean, **Hive-partitioned** folders for fast filtering and lazy loading:
+
 ```text
 dataset_root/
 ├── hourly/
-│   └── year=YYYY/month=MM/data.parquet
+│   └── year=YYYY/
+│       └── month=MM/
+│           └── data.parquet
 ├── daily/
-│   └── year=YYYY/month=MM/
-│       ├── data.parquet
-│       └── data.csv
+│   └── year=YYYY/
+│       └── month=MM/
+│           ├── data.parquet
+│           └── data.csv
 └── metadata/
     ├── cities.csv
     ├── dataset_summary.json
@@ -84,57 +84,43 @@ dataset_root/
 
 ---
 
-## Engineered Features (39 Columns)
+## Feature Schema (39 Columns)
 
-| Group | Columns |
-| :--- | :--- |
-| **Location** | `city`, `state_code`, `lat`, `lon` |
-| **Air Quality** | `pm2_5`, `pm10`, `no2`, `co`, `co_mg_m3`, `ozone` |
-| **Weather** | `temperature_2m`, `relative_humidity`, `wind_speed_10m`, `precipitation` |
-| **Indian CPCB AQI** | `aqi_sub_pm2_5`, `aqi_sub_pm10`, `aqi_sub_no2`, `aqi_sub_ozone`, `aqi_sub_co`, `cpcb_aqi`, `aqi_category`, `dominant_pollutant` |
-| **Temporal & Cyclical** | `timestamp`, `date`, `year`, `month`, `day`, `hour`, `day_of_week`, `is_weekend`, `season`, `hour_sin`, `hour_cos`, `month_sin`, `month_cos` |
-| **24h Rolling** | `pm2_5_24h_avg`, `pm10_24h_avg`, `temp_24h_avg`, `aqi_24h_avg` |
-
-### Indian CPCB AQI Categories
-| AQI Range | Category |
-| :--- | :--- |
-| `0 – 50` | Good |
-| `51 – 100` | Satisfactory |
-| `101 – 200` | Moderate |
-| `201 – 300` | Poor |
-| `301 – 400` | Very Poor |
-| `401 – 500+` | Severe |
+| Category | Columns | Description |
+| :--- | :--- | :--- |
+| **Location** | `city`, `state_code`, `lat`, `lon` | City name, GeoNames admin1 code, and WGS84 coordinates |
+| **Air Quality** | `pm2_5`, `pm10`, `no2`, `co`, `co_mg_m3`, `ozone` | Pollutant concentrations (µg/m³, plus CO in mg/m³ for CPCB) |
+| **Weather** | `temperature_2m`, `relative_humidity`, `wind_speed_10m`, `precipitation` | 2m temperature (°C), RH (%), 10m wind speed, precipitation (mm) |
+| **CPCB AQI** | `aqi_sub_pm2_5`, `aqi_sub_pm10`, `aqi_sub_no2`, `aqi_sub_ozone`, `aqi_sub_co`, `cpcb_aqi`, `aqi_category`, `dominant_pollutant` | Sub-indices, overall NAQI, official category, and dominant pollutant |
+| **Temporal** | `timestamp`, `date`, `year`, `month`, `day`, `hour`, `day_of_week`, `is_weekend`, `season` | IST timestamp, calendar fields, and Indian meteorological season |
+| **Cyclical** | `hour_sin`, `hour_cos`, `month_sin`, `month_cos` | Sine/cosine encodings for ML & time-series models |
+| **24h Rolling** | `pm2_5_24h_avg`, `pm10_24h_avg`, `temp_24h_avg`, `aqi_24h_avg` | Per-city 24-hour rolling means |
 
 ---
 
-## Project Architecture
-```text
-india-weather-aqi-dataset/
-├── .github/workflows/
-│   └── update_dataset.yml       # 2-hourly GitHub Actions workflow
-├── data/
-│   └── indian_cities.csv        # 3,678 Indian cities (GeoNames cities15000)
-├── src/india_weather_aqi/
-│   ├── __init__.py
-│   ├── config.py                # API endpoints, variables, defaults
-│   ├── fetchers.py              # Open-Meteo batched fetchers + api.met.no & OpenAQ fallbacks
-│   ├── cpcb_aqi.py              # Indian CPCB NAQI sub-indices & categories
-│   ├── features.py              # Temporal, cyclical, rolling, and daily features
-│   ├── storage.py               # Hive-partitioned storage, checkpointing, HF & Kaggle uploaders
-│   └── pipeline.py              # CLI orchestrator (auto-backfill + 2h updates)
-├── tests/
-│   └── test_pipeline.py         # Unit tests
-├── requirements.txt
-└── README.md
-```
+## Indian CPCB AQI Categories
+
+| AQI Range | Category | Health Impact |
+| :--- | :--- | :--- |
+| `0 – 50` | **Good** | Minimal impact |
+| `51 – 100` | **Satisfactory** | Minor breathing discomfort to sensitive people |
+| `101 – 200` | **Moderate** | Breathing discomfort to people with lung, asthma & heart conditions |
+| `201 – 300` | **Poor** | Breathing discomfort to most people on prolonged exposure |
+| `301 – 400` | **Very Poor** | Respiratory illness on prolonged exposure |
+| `401 – 500+` | **Severe** | Affects healthy people; serious impact on those with existing diseases |
 
 ---
 
-## Setup (GitHub Actions → Hugging Face & Kaggle)
-1. Add the following **Repository Secrets** in **Settings → Secrets and variables → Actions**:
-   - `HF_TOKEN`: Hugging Face write access token
-   - `HF_REPO_ID`: e.g. `trowa-lab/india-weather-aqi-dataset`
-   - `KAGGLE_USERNAME`: Kaggle username
-   - `KAGGLE_KEY`: Kaggle API key
-   - `KAGGLE_DATASET_ID`: e.g. `your-username/india-weather-aqi-dataset`
-2. The workflow runs automatically every 2 hours (`cron: "0 */2 * * *"`), or can be triggered manually via **Actions → Update India Weather & AQI Dataset → Run workflow**.
+## Use Cases
+- **AQI & PM2.5 Forecasting**: Multivariate time-series modeling with cyclical and lag/rolling features
+- **Weather × Pollution Analysis**: Correlation between wind speed, humidity, rain washout, and particulate levels
+- **Regional & Seasonal Dashboards**: Winter smog spikes, monsoon cleansing, and city-level rankings across India
+- **Spatial Modeling**: Interpolation and graph-based forecasting across 3,678 coordinates
+
+---
+
+## Links & Attribution
+- **Pipeline Source Code**: [trowa-lab/india-weather-aqi-dataset](https://github.com/trowa-lab/india-weather-aqi-dataset)
+- **City Coordinates**: [GeoNames `cities15000`](https://download.geonames.org/export/dump/)
+- **Weather & Air Quality**: [Open-Meteo](https://open-meteo.com/), [MET Norway (`api.met.no`)](https://api.met.no/), [OpenAQ](https://openaq.org/)
+- **License**: [CC0 1.0 Universal (Public Domain)](https://creativecommons.org/publicdomain/zero/1.0/)
